@@ -28,16 +28,20 @@
     /var/log/*
 
 FAH_MACHINE_NAME="Vast.ai-$VAST_CONTAINERLABEL"
-if [[ -v FAH_USERNAME ]]; then
+FAH_EXPECTED_USERNAME=
+if [[ -n ${FAH_USERNAME:-} ]]; then
+    FAH_EXPECTED_USERNAME=$(python3 -c 'import json, sys; s = sys.argv[1].strip(); print(json.dumps(s) if s else "")' "$FAH_USERNAME")
+fi
+if [[ -n $FAH_EXPECTED_USERNAME ]]; then
     echo "FAH username specified; Updating machine name"
-    FAH_MACHINE_NAME=$FAH_MACHINE_NAME-$FAH_USERNAME
+    FAH_MACHINE_NAME="$FAH_MACHINE_NAME-$FAH_USERNAME"
 fi
 
 # make the current environment variables available to a standard shell 
 env >> /etc/environment;
 
 echo "Starting fah-clinent"
-screen -dm ./fah-client --log=/var/log/fah-client/log.txt --log-rotate-dir=/var/log/fah-client/ --account-token=$FAH_ACCOUNT_TOKEN --machine-name=$FAH_MACHINE_NAME --cpus 0
+screen -dm ./fah-client --log=/var/log/fah-client/log.txt --log-rotate-dir=/var/log/fah-client/ --account-token=$FAH_ACCOUNT_TOKEN --machine-name="$FAH_MACHINE_NAME" --cpus 0
 
 echo "Waiting 10 seconds for fah-client to start..."
 sleep 10
@@ -49,12 +53,12 @@ echo "===================================="
 echo "Beginning FAH configuration loop"
 while :
 do
-    if [[ -v FAH_USERNAME ]]; then
+    if [[ -n $FAH_EXPECTED_USERNAME ]]; then
         FAH_CURRENT_USERNAME=$(.local/bin/lufah -a / config user)
-        if [[ $FAH_CURRENT_USERNAME != "\"$FAH_USERNAME\"" ]]
+        if [[ $FAH_CURRENT_USERNAME != "$FAH_EXPECTED_USERNAME" ]]
         then
             echo "FAH username specified.  Updating FAH config"
-            .local/bin/lufah -a / config user $FAH_USERNAME
+            .local/bin/lufah -a / config user -- "$FAH_USERNAME"
             echo "---"
         fi
     fi
@@ -84,7 +88,7 @@ do
         echo "FAH autostart enabled."
 
         FAH_CURRENT_USERNAME=$(.local/bin/lufah -a / config user)
-        if [[ -v FAH_USERNAME && $FAH_CURRENT_USERNAME != "\"$FAH_USERNAME\"" ]]
+        if [[ -n $FAH_EXPECTED_USERNAME && $FAH_CURRENT_USERNAME != "$FAH_EXPECTED_USERNAME" ]]
         then
             echo "Configured user ($FAH_CURRENT_USERNAME) does not match the specified user.  Will retry configuration"
             echo "---"
